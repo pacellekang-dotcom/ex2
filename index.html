@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Filter Pencarian</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #0f172a;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --highlight: #fef08a;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            padding: 20px;
+            line-height: 1.5;
+        }
+        .container { max-width: 850px; margin: 0 auto; }
+        h1 {
+            text-align: center;
+            margin-bottom: 24px;
+            font-size: 1.75rem;
+            color: var(--primary);
+        }
+        .search-box { position: relative; margin-bottom: 16px; }
+        #searchInput {
+            width: 100%;
+            padding: 14px 18px;
+            font-size: 16px;
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            outline: none;
+            transition: all 0.2s;
+            background: var(--card-bg);
+        }
+        #searchInput:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+        }
+        .stats {
+            text-align: center;
+            color: var(--text-muted);
+            margin-bottom: 14px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+        .results { display: grid; gap: 16px; }
+        .card {
+            background: var(--card-bg);
+            padding: 18px;
+            border-radius: 12px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        }
+        .card h3 {
+            color: var(--primary);
+            margin-bottom: 6px;
+            font-size: 1.1rem;
+        }
+        .card p {
+            color: #475569;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+        .tag {
+            background: #e0f2fe;
+            color: #0369a1;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            background: var(--card-bg);
+            border-radius: 12px;
+            color: var(--text-muted);
+        }
+        mark {
+            background: var(--highlight);
+            padding: 2px 4px;
+            border-radius: 4px;
+        }
+        @media (max-width: 600px) {
+            h1 { font-size: 1.5rem; }
+            #searchInput { padding: 12px 15px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Filter Pencarian Cerdas</h1>
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="Ketik kata kunci... (misal: javascript, desain, keamanan)" autocomplete="off">
+        </div>
+        <div class="stats" id="stats">Menampilkan semua data</div>
+        <div class="results" id="results"></div>
+    </div>
+
+    <script>
+        // 📦 DATABASE LOKAL (Ganti atau tambahkan sesuai kebutuhan Anda)
+        const database = [
+            { title: "Panduan Lengkap JavaScript Modern", desc: "Pelajari ES6+, async/await, dan manipulasi DOM secara mendalam.", tags: ["javascript", "programming", "web", "tutorial"] },
+            { title: "Desain UI/UX untuk Pemula", desc: "Prinsip dasar antarmuka pengguna, wireframing, dan penggunaan Figma.", tags: ["desain", "ui", "ux", "figma"] },
+            { title: "Python untuk Analisis Data", desc: "Olah data besar dengan pandas, numpy, dan visualisasi menggunakan matplotlib.", tags: ["python", "data", "science", "analisis"] },
+            { title: "Keamanan Siber Dasar", desc: "Cara melindungi diri dari phishing, malware, dan serangan ransomware.", tags: ["keamanan", "siber", "internet", "tips"] },
+            { title: "Belajar React.js dari Nol", desc: "Membangun aplikasi web interaktif dengan komponen, state, dan hooks.", tags: ["react", "javascript", "frontend", "framework"] },
+            { title: "Manajemen Proyek Agile", desc: "Metode Scrum & Kanban untuk tim pengembangan perangkat lunak modern.", tags: ["manajemen", "agile", "scrum", "bisnis"] },
+            { title: "Database SQL & NoSQL", desc: "Perbandingan MySQL, PostgreSQL, MongoDB, dan kapan menggunakannya.", tags: ["database", "sql", "backend", "teknologi"] },
+            { title: "Fotografi Smartphone Pro", desc: "Tips komposisi, pencahayaan, dan editing foto hanya dengan HP.", tags: ["fotografi", "hp", "kreatif", "tutorial"] }
+        ];
+
+        const searchInput = document.getElementById('searchInput');
+        const resultsContainer = document.getElementById('results');
+        const statsElement = document.getElementById('stats');
+
+        // 🔍 Fungsi utama filter & scoring relevansi
+        function filterAndRender(query) {
+            const keywords = query.toLowerCase().trim().split(/\s+/).filter(k => k.length > 0);
+            
+            if (keywords.length === 0) {
+                renderResults(database);
+                statsElement.textContent = 'Menampilkan semua data';
+                return;
+            }
+
+            const scored = database.map(item => {
+                let score = 0;
+                const titleLower = item.title.toLowerCase();
+                const descLower = item.desc.toLowerCase();
+                const tagsStr = item.tags.join(' ').toLowerCase();
+
+                // Sistem bobot relevansi
+                if (titleLower.includes(query.toLowerCase())) score += 10; // Cocok persis
+                keywords.forEach(kw => {
+                    if (titleLower.includes(kw)) score += 5;
+                    if (tagsStr.includes(kw)) score += 3;
+                    if (descLower.includes(kw)) score += 1;
+                });
+
+                return { ...item, score };
+            }).filter(item => item.score > 0)
+              .sort((a, b) => b.score - a.score);
+
+            renderResults(scored);
+            statsElement.textContent = `Ditemukan ${scored.length} hasil berkaitan`;
+        }
+
+        // 🖼️ Render kartu hasil
+        function renderResults(items) {
+            resultsContainer.innerHTML = '';
+            
+            if (items.length === 0) {
+                resultsContainer.innerHTML = `
+                    <div class="empty-state">
+                        Tidak ada data yang berkaitan.<br>
+                        <small>Coba gunakan kata kunci yang lebih umum atau perbaiki penulisan.</small>
+                    </div>`;
+                return;
+            }
+
+            items.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.innerHTML = `
+                    <h3>${highlightText(item.title)}</h3>
+                    <p>${item.desc}</p>
+                    <div class="tags">${item.tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>
+                `;
+                resultsContainer.appendChild(card);
+            });
+        }
+
+        // 🎨 Sorot kata kunci di judul
+        function highlightText(text) {
+            const query = searchInput.value.trim();
+            if (!query) return text;
+            // Escape karakter regex khusus agar tidak error
+            const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const regex = new RegExp(`(${escaped})`, 'gi');
+            return text.replace(regex, '<mark>$1</mark>');
+        }
+
+        // ⚡ Event listener dengan debounce agar tidak lag saat mengetik cepat
+        let debounceTimer;
+        searchInput.addEventListener('input', (e) => {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => filterAndRender(e.target.value), 120);
+        });
+
+        // Inisialisasi awal
+        filterAndRender('');
+    </script>
+</body>
+</html>
